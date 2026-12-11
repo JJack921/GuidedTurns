@@ -88,6 +88,7 @@ export const PERSPECTIVE_PROMPT_KEYS = Object.freeze({
 export const DEFAULT_SETTINGS = Object.freeze({
     debugMode: false,
     includeRevisionChatHistory: true,
+    preserveImpersonationPromptCache: false,
     profileIds: Object.freeze({
         impersonate: CURRENT_PROFILE,
         swipe: CURRENT_PROFILE,

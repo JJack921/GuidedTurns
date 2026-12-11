@@ -20,6 +20,7 @@ function settingsMarkup() {
                 <option value="second">Second</option>
                 <option value="third">Third</option>
             </select>
+            <input id="gt-impersonate-preserve-cache" type="checkbox">
             <input id="gt-revision-include-chat-history" type="checkbox">
             <input id="gt-debug-mode" type="checkbox">
             ${Object.keys(DEFAULT_PROMPTS).map(key => `
@@ -141,6 +142,20 @@ describe('settings UI', () => {
         expect(saveSettings).toHaveBeenCalledOnce();
     });
 
+    it('persists the Guided Impersonation prompt cache toggle', () => {
+        const settings = createDefaultSettings();
+        const saveSettings = vi.fn();
+        mountSettingsUI({ document, context: profileContext([]), settings, saveSettings });
+        const toggle = document.getElementById('gt-impersonate-preserve-cache');
+
+        expect(toggle.checked).toBe(false);
+        toggle.checked = true;
+        toggle.dispatchEvent(new Event('change'));
+
+        expect(settings.preserveImpersonationPromptCache).toBe(true);
+        expect(saveSettings).toHaveBeenCalledOnce();
+    });
+
     it('resets individual and all prompts', () => {
         const settings = createDefaultSettings();
         const saveSettings = vi.fn();
@@ -168,6 +183,7 @@ describe('settings UI', () => {
         const root = document.getElementById('gt-settings');
         const drawer = root.querySelector('.gt-prompts-drawer');
         expect(root.querySelectorAll('.gt-settings-section')).toHaveLength(4);
+        expect(root.querySelector('#gt-impersonate-preserve-cache')).not.toBeNull();
         expect(drawer.classList.contains('inline-drawer')).toBe(true);
         expect(drawer.querySelector('.inline-drawer-toggle').textContent).toContain('Advanced prompts');
         expect(drawer.querySelectorAll('.gt-reset-prompt')).toHaveLength(Object.keys(DEFAULT_PROMPTS).length);

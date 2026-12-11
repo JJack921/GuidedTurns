@@ -2,6 +2,12 @@
 
 All notable changes to Guided Turns are documented here.
 
+## [0.6.6] - 2026-12-11
+
+### Added
+
+- Add an opt-in **Preserve prompt cache (Chat Completion)** setting for Guided Impersonation that statelessly rebuilds the prior turn's prompt and appends the latest assistant reply and impersonation instruction at the end, keeping earlier prompt prefixes cached across reloads.
+
 ## [0.6.5] - 2026-10-13
 
 ### Fixed

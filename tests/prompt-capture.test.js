@@ -124,6 +124,55 @@ describe('dry-run prompt capture', () => {
 
         expect(chat.map(message => message.mes)).toEqual(['earlier', 'response to revise']);
     });
+
+    it('temporarily excludes only the last chat message and restores the original array after capture', async () => {
+        const eventSource = new EventSource();
+        const originalMessages = [{ mes: 'greeting' }, { mes: 'user turn' }, { mes: 'latest reply' }];
+        const chat = [...originalMessages];
+        const context = {
+            chat,
+            eventSource,
+            eventTypes: { GENERATE_AFTER_DATA: 'after-data' },
+            generate: vi.fn(async (_type, _options, dryRun) => {
+                expect(chat.map(message => message.mes)).toEqual(['greeting', 'user turn']);
+                await eventSource.emit('after-data', { prompt: [{ role: 'user', content: 'user turn' }] }, dryRun);
+            }),
+        };
+
+        await expect(captureDryRunPrompt({
+            context,
+            type: 'normal',
+            excludeLastChatMessage: true,
+        })).resolves.toEqual([{ role: 'user', content: 'user turn' }]);
+
+        expect(context.chat).toBe(chat);
+        expect(chat).toEqual(originalMessages);
+    });
+
+    it('restores an excluded last chat message when capture is cancelled', async () => {
+        const eventSource = new EventSource();
+        const controller = new AbortController();
+        const chat = [{ mes: 'greeting' }, { mes: 'latest reply' }];
+        const context = {
+            chat,
+            eventSource,
+            eventTypes: { GENERATE_AFTER_DATA: 'after-data' },
+            generate: vi.fn(() => {
+                expect(chat.map(message => message.mes)).toEqual(['greeting']);
+                controller.abort();
+                return new Promise(() => {});
+            }),
+        };
+
+        await expect(captureDryRunPrompt({
+            context,
+            type: 'normal',
+            signal: controller.signal,
+            excludeLastChatMessage: true,
+        })).rejects.toMatchObject({ name: 'AbortError' });
+
+        expect(chat.map(message => message.mes)).toEqual(['greeting', 'latest reply']);
+    });
 });
 
 describe('preset-aware prompt capture', () => {

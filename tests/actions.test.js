@@ -59,6 +59,7 @@ function createHarness({
     const settings = {
         debugMode: false,
         includeRevisionChatHistory: true,
+        preserveImpersonationPromptCache: false,
         profileIds: { impersonate: 'guided', swipe: 'guided', revision: 'guided' },
         perspective,
         prompts: {
@@ -363,6 +364,167 @@ describe('GuidedActions impersonation', () => {
         await harness.actions.impersonate();
         expect(harness.composer.value).toBe('user edited this');
         expect(harness.notify.error).toHaveBeenCalledWith(expect.stringContaining('composer changed'));
+    });
+
+    it('rebuilds the prior turn and appends the latest reply and impersonation prompt when cache preservation is enabled', async () => {
+        const basePrompt = [
+            { role: 'system', content: 'System prompt' },
+            { role: 'user', content: 'Hello\n\n<reasoning>rules</reasoning>' },
+        ];
+        const harness = createHarness({
+            chat: [
+                { mes: 'Hello', is_user: true, is_system: false, extra: {} },
+                { mes: 'Latest assistant reply', is_user: false, is_system: false, name: 'Seraphina', extra: {} },
+            ],
+        });
+        harness.settings.preserveImpersonationPromptCache = true;
+        harness.capturePrompt.mockResolvedValue(basePrompt);
+
+        await harness.actions.impersonate();
+
+        expect(harness.capturePrompt).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'normal',
+            quietPrompt: '',
+            excludeLastChatMessage: true,
+        }));
+        expect(harness.requestCompletion).toHaveBeenCalledWith(expect.objectContaining({
+            prompt: [
+                { role: 'system', content: 'System prompt' },
+                { role: 'user', content: 'Hello\n\n<reasoning>rules</reasoning>' },
+                { role: 'assistant', content: 'Latest assistant reply' },
+                { role: 'user', content: 'FIRST Alice an outline' },
+            ],
+        }));
+        expect(basePrompt).toHaveLength(2);
+    });
+
+    it('formats appended assistant messages according to names_behavior and group context', async () => {
+        const contentHarness = createHarness({
+            chat: [
+                { mes: 'Hello', is_user: true, is_system: false, extra: {} },
+                { mes: 'Reply body', is_user: false, is_system: false, name: 'Seraphina', extra: {} },
+            ],
+        });
+        contentHarness.settings.preserveImpersonationPromptCache = true;
+        contentHarness.context.chatCompletionSettings.names_behavior = 2;
+        contentHarness.capturePrompt.mockResolvedValue([{ role: 'user', content: 'Hello' }]);
+
+        await contentHarness.actions.impersonate();
+        expect(contentHarness.requestCompletion).toHaveBeenCalledWith(expect.objectContaining({
+            prompt: [
+                { role: 'user', content: 'Hello' },
+                { role: 'assistant', content: 'Seraphina: Reply body' },
+                { role: 'user', content: 'FIRST Alice an outline' },
+            ],
+        }));
+
+        const completionHarness = createHarness({
+            chat: [
+                { mes: 'Hello', is_user: true, is_system: false, extra: {} },
+                { mes: 'Reply body', is_user: false, is_system: false, name: 'Seraphina', extra: {} },
+            ],
+        });
+        completionHarness.settings.preserveImpersonationPromptCache = true;
+        completionHarness.context.chatCompletionSettings.names_behavior = 1;
+        completionHarness.capturePrompt.mockResolvedValue([{ role: 'user', content: 'Hello' }]);
+
+        await completionHarness.actions.impersonate();
+        expect(completionHarness.requestCompletion).toHaveBeenCalledWith(expect.objectContaining({
+            prompt: [
+                { role: 'user', content: 'Hello' },
+                { role: 'assistant', name: 'Seraphina', content: 'Reply body' },
+                { role: 'user', content: 'FIRST Alice an outline' },
+            ],
+        }));
+
+        const groupHarness = createGroupHarness({
+            actionChat: [
+                { mes: 'Hello', is_user: true, is_system: false, extra: {} },
+                { mes: 'Group reply', is_user: false, is_system: false, original_avatar: 'bob.png', name: 'Bob', extra: {} },
+            ],
+        });
+        groupHarness.settings.preserveImpersonationPromptCache = true;
+        groupHarness.capturePrompt.mockResolvedValue([{ role: 'user', content: 'Hello' }]);
+
+        await groupHarness.actions.impersonate();
+        expect(groupHarness.capturePrompt).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'normal',
+            quietPrompt: '',
+            excludeLastChatMessage: true,
+            groupTarget: expect.objectContaining({ avatar: 'bob.png', name: 'Bob' }),
+        }));
+        expect(groupHarness.requestCompletion).toHaveBeenCalledWith(expect.objectContaining({
+            prompt: [
+                { role: 'user', content: 'Hello' },
+                { role: 'assistant', content: 'Bob: Group reply' },
+                { role: 'user', content: 'FIRST Alice an outline' },
+            ],
+        }));
+    });
+
+    it('falls back to standard impersonation capture when cache preservation is not applicable', async () => {
+        const singleGreeting = createHarness({
+            chat: [{ mes: 'Greeting only', is_user: false, is_system: false, extra: {} }],
+        });
+        singleGreeting.settings.preserveImpersonationPromptCache = true;
+        await singleGreeting.actions.impersonate();
+        expect(singleGreeting.capturePrompt).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'impersonate',
+            quietPrompt: 'FIRST Alice an outline',
+        }));
+
+        const trailingUser = createHarness({
+            chat: [
+                { mes: 'Greeting', is_user: false, is_system: false, extra: {} },
+                { mes: 'User message', is_user: true, is_system: false, extra: {} },
+            ],
+        });
+        trailingUser.settings.preserveImpersonationPromptCache = true;
+        await trailingUser.actions.impersonate();
+        expect(trailingUser.capturePrompt).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'impersonate',
+            quietPrompt: 'FIRST Alice an outline',
+        }));
+
+        const textMode = createHarness({
+            chat: [
+                { mes: 'Hello', is_user: true, is_system: false, extra: {} },
+                { mes: 'Assistant reply', is_user: false, is_system: false, extra: {} },
+            ],
+        });
+        textMode.settings.preserveImpersonationPromptCache = true;
+        textMode.context.mainApi = 'textgenerationwebui';
+        textMode.context.CONNECT_API_MAP = { koboldcpp: { selected: 'textgenerationwebui', type: 'koboldcpp' } };
+        textMode.context.textCompletionSettings = { preset: 'Current Text' };
+        textMode.profile.api = 'koboldcpp';
+        textMode.capturePrompt.mockResolvedValue('text prompt');
+        await textMode.actions.impersonate();
+        expect(textMode.capturePrompt).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'impersonate',
+            quietPrompt: 'FIRST Alice an outline',
+        }));
+    });
+
+    it('discards cache-preserving impersonation if the trailing assistant reply changes mid-request', async () => {
+        const reply = { mes: 'Original reply', is_user: false, is_system: false, swipe_id: 0, extra: {} };
+        const harness = createHarness({
+            chat: [
+                { mes: 'Hello', is_user: true, is_system: false, extra: {} },
+                reply,
+            ],
+        });
+        harness.settings.preserveImpersonationPromptCache = true;
+        harness.capturePrompt.mockResolvedValue([{ role: 'user', content: 'Hello' }]);
+        harness.requestCompletion.mockImplementation(async () => {
+            reply.mes = 'Swiped reply';
+            reply.swipe_id = 1;
+            return 'generated output';
+        });
+
+        await harness.actions.impersonate();
+
+        expect(harness.composer.value).toBe('an outline');
+        expect(harness.notify.error).toHaveBeenCalledWith(expect.stringContaining('chat or composer changed'));
     });
 });
 

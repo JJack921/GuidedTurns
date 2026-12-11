@@ -81,6 +81,7 @@ export async function captureDryRunPrompt({
     signal,
     timeoutMs = PROMPT_CAPTURE_TIMEOUT_MS,
     includeChatHistory = true,
+    excludeLastChatMessage = false,
     groupTarget = null,
     ensureGroupTarget = () => {},
 }) {
@@ -96,8 +97,10 @@ export async function captureDryRunPrompt({
     const groupPromptContext = prepareGroupPromptContext({ context, target: groupTarget });
     const restoreGroupArrays = groupPromptContext.restore;
     const liveChat = Array.isArray(context.chat) ? context.chat : null;
-    const chatSnapshot = includeChatHistory || !liveChat ? null : liveChat.slice();
-    let chatHistoryOmitted = false;
+    const shouldOmitChat = !includeChatHistory && Boolean(liveChat);
+    const shouldExcludeLastMessage = includeChatHistory && excludeLastChatMessage && Boolean(liveChat?.length);
+    const chatSnapshot = (shouldOmitChat || shouldExcludeLastMessage) ? liveChat.slice() : null;
+    let chatMutated = false;
     const removeCombinationListeners = [];
     const ensureAtPromptCombination = () => ensureGroupTarget();
     const restoreAtPromptCombination = () => {
@@ -141,9 +144,12 @@ export async function captureDryRunPrompt({
     if (groupTarget && Number.isInteger(groupTarget.id)) generationOptions.force_chid = groupTarget.id;
 
     const generationPromise = Promise.resolve().then(() => {
-        if (chatSnapshot) {
+        if (shouldOmitChat) {
             liveChat.splice(0, liveChat.length);
-            chatHistoryOmitted = true;
+            chatMutated = true;
+        } else if (shouldExcludeLastMessage) {
+            liveChat.pop();
+            chatMutated = true;
         }
         return context.generate(type, generationOptions, true);
     });
@@ -160,7 +166,7 @@ export async function captureDryRunPrompt({
     } finally {
         removeListener();
         for (const removeCombinationListener of removeCombinationListeners) removeCombinationListener();
-        if (chatHistoryOmitted) liveChat.splice(0, liveChat.length, ...chatSnapshot);
+        if (chatMutated) liveChat.splice(0, liveChat.length, ...chatSnapshot);
         restoreGroupArrays();
         clearTimeout(timer);
         signal?.removeEventListener('abort', abortHandler);

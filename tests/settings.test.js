@@ -48,6 +48,7 @@ describe('settings', () => {
         expect(second.profileIds.swipe).toBe(CURRENT_PROFILE);
         expect(second.profileIds.revision).toBe(CURRENT_PROFILE);
         expect(second.includeRevisionChatHistory).toBe(true);
+        expect(second.preserveImpersonationPromptCache).toBe(false);
     });
 
     it('normalizes incomplete and invalid saved settings', () => {
@@ -59,6 +60,7 @@ describe('settings', () => {
         expect(normalized).toEqual({
             debugMode: false,
             includeRevisionChatHistory: true,
+            preserveImpersonationPromptCache: false,
             profileIds: {
                 impersonate: 'profile-1',
                 swipe: CURRENT_PROFILE,
@@ -78,7 +80,14 @@ describe('settings', () => {
         const result = initializeSettings(container, EXTENSION_NAME);
         expect(result).toBe(original);
         expect(container[EXTENSION_NAME]).toBe(original);
-        expect(Object.keys(result).sort()).toEqual(['debugMode', 'includeRevisionChatHistory', 'perspective', 'profileIds', 'prompts']);
+        expect(Object.keys(result).sort()).toEqual([
+            'debugMode',
+            'includeRevisionChatHistory',
+            'perspective',
+            'preserveImpersonationPromptCache',
+            'profileIds',
+            'prompts',
+        ]);
         expect(result.profileIds).toEqual({
             impersonate: CURRENT_PROFILE,
             swipe: 'reroller',
@@ -108,6 +117,10 @@ describe('settings', () => {
 
     it('preserves the revision chat history preference', () => {
         expect(normalizeSettings({ includeRevisionChatHistory: false }).includeRevisionChatHistory).toBe(false);
+    });
+
+    it('preserves the impersonation prompt cache preference', () => {
+        expect(normalizeSettings({ preserveImpersonationPromptCache: true }).preserveImpersonationPromptCache).toBe(true);
     });
 
     it('preserves customized and intentionally blank prompts', () => {

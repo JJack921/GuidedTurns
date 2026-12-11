@@ -17,6 +17,7 @@ export function mountSettingsUI({ document, context, settings, saveSettings, onS
 
     const profileSelects = [...root.querySelectorAll('select[data-profile-kind]')];
     const perspectiveSelect = root.querySelector('#gt-perspective');
+    const preserveImpersonationCacheToggle = root.querySelector('#gt-impersonate-preserve-cache');
     const revisionHistoryToggle = root.querySelector('#gt-revision-include-chat-history');
     const debugModeToggle = root.querySelector('#gt-debug-mode');
 
@@ -93,6 +94,14 @@ export function mountSettingsUI({ document, context, settings, saveSettings, onS
         saveSettings();
         onSettingsChanged();
     });
+
+    if (preserveImpersonationCacheToggle) {
+        preserveImpersonationCacheToggle.checked = settings.preserveImpersonationPromptCache;
+        preserveImpersonationCacheToggle.addEventListener('change', () => {
+            settings.preserveImpersonationPromptCache = preserveImpersonationCacheToggle.checked;
+            saveSettings();
+        });
+    }
 
     revisionHistoryToggle.checked = settings.includeRevisionChatHistory;
     revisionHistoryToggle.addEventListener('change', () => {

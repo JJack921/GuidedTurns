@@ -16,6 +16,43 @@ import {
     sameGroupIdentity,
 } from './group-context.js';
 
+const CHARACTER_NAMES_BEHAVIOR = Object.freeze({
+    NONE: -1,
+    DEFAULT: 0,
+    COMPLETION: 1,
+    CONTENT: 2,
+});
+
+function getTrailingAssistantMessage(context) {
+    const chat = Array.isArray(context?.chat) ? context.chat : [];
+    if (chat.length < 2) return null;
+
+    const latestMessage = chat[chat.length - 1];
+    if (!latestMessage || latestMessage.is_user || latestMessage.is_system || latestMessage.extra?.isSmallSys) {
+        return null;
+    }
+    if (!String(latestMessage.mes ?? '').trim()) return null;
+    return latestMessage;
+}
+
+function formatAppendedAssistantMessage({ message, context, preset, groupTarget }) {
+    const content = String(message?.mes ?? '');
+    const speakerName = String(message?.name ?? groupTarget?.name ?? context?.name2 ?? '').trim();
+    const namesBehavior = preset?.names_behavior ?? context?.chatCompletionSettings?.names_behavior ?? CHARACTER_NAMES_BEHAVIOR.DEFAULT;
+
+    if (!speakerName || namesBehavior === CHARACTER_NAMES_BEHAVIOR.NONE) {
+        return { role: 'assistant', content };
+    }
+    if (namesBehavior === CHARACTER_NAMES_BEHAVIOR.COMPLETION) {
+        return { role: 'assistant', name: speakerName, content };
+    }
+    if (namesBehavior === CHARACTER_NAMES_BEHAVIOR.CONTENT || (namesBehavior === CHARACTER_NAMES_BEHAVIOR.DEFAULT && isGroupChat(context))) {
+        const prefix = `${speakerName}: `;
+        return { role: 'assistant', content: content.startsWith(prefix) ? content : `${prefix}${content}` };
+    }
+    return { role: 'assistant', content };
+}
+
 async function getChatIdentity(context) {
     if (typeof context?.getCurrentChatId === 'function') {
         return await context.getCurrentChatId();
@@ -161,11 +198,26 @@ export class GuidedActions {
                 ? source
                 : String(substituteParams(settings.prompts.impersonateEmpty) ?? settings.prompts.impersonateEmpty);
             const quietPrompt = expandPrompt(settings.prompts[promptKey], effectiveInput, substituteParams);
+            const trailingAssistantMessage = settings.preserveImpersonationPromptCache && mode === 'chat'
+                ? getTrailingAssistantMessage(context)
+                : null;
+            const trailingAssistantIndex = trailingAssistantMessage ? context.chat.length - 1 : -1;
+            const trailingAssistantText = trailingAssistantMessage ? String(trailingAssistantMessage.mes ?? '') : '';
+            const trailingAssistantSwipeId = trailingAssistantMessage ? (trailingAssistantMessage.swipe_id ?? null) : null;
 
             const isTargetCurrent = async () => {
                 const currentContext = this.getContext();
                 const currentChatId = await getChatIdentity(currentContext);
                 if (!sameGroupIdentity(groupIdentity(currentContext), groupId) || !sameGroupIdentity(currentChatId, chatId)) return false;
+                if (trailingAssistantMessage) {
+                    const currentChat = Array.isArray(currentContext.chat) ? currentContext.chat : [];
+                    if (currentChat.length - 1 !== trailingAssistantIndex ||
+                        currentChat[trailingAssistantIndex] !== trailingAssistantMessage ||
+                        String(trailingAssistantMessage.mes ?? '') !== trailingAssistantText ||
+                        (trailingAssistantMessage.swipe_id ?? null) !== trailingAssistantSwipeId) {
+                        return false;
+                    }
+                }
                 if (!groupTarget?.sourceMessage) return true;
 
                 const currentSourceMessage = currentContext.chat?.[groupTarget.sourceMessageIndex];
@@ -178,17 +230,46 @@ export class GuidedActions {
             };
 
             await this.#run('impersonate', context, async (signal, groupScope) => {
-                const prompt = await capturePromptWithPreset({
-                    context,
-                    mode,
-                    preset,
-                    capturePrompt: this.capturePrompt,
-                    type: 'impersonate',
-                    quietPrompt,
-                    signal,
-                    groupTarget,
-                    ensureGroupTarget: () => groupScope?.ensureTarget(),
-                });
+                let prompt;
+                if (trailingAssistantMessage) {
+                    const basePrompt = await capturePromptWithPreset({
+                        context,
+                        mode,
+                        preset,
+                        capturePrompt: this.capturePrompt,
+                        type: 'normal',
+                        quietPrompt: '',
+                        signal,
+                        excludeLastChatMessage: true,
+                        groupTarget,
+                        ensureGroupTarget: () => groupScope?.ensureTarget(),
+                    });
+                    if (Array.isArray(basePrompt)) {
+                        prompt = [
+                            ...basePrompt,
+                            formatAppendedAssistantMessage({
+                                message: trailingAssistantMessage,
+                                context,
+                                preset,
+                                groupTarget,
+                            }),
+                            { role: 'user', content: quietPrompt },
+                        ];
+                    }
+                }
+                if (prompt === undefined) {
+                    prompt = await capturePromptWithPreset({
+                        context,
+                        mode,
+                        preset,
+                        capturePrompt: this.capturePrompt,
+                        type: 'impersonate',
+                        quietPrompt,
+                        signal,
+                        groupTarget,
+                        ensureGroupTarget: () => groupScope?.ensureTarget(),
+                    });
+                }
                 groupScope?.ensureTarget();
                 logDebugRequest(settings, 'impersonate', useLiveSettings
                     ? { ...profile, model: this.core?.getLiveModel?.(mode) } : profile, presetName, prompt);

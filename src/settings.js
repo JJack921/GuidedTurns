@@ -12,6 +12,7 @@ export function createDefaultSettings() {
     return {
         debugMode: DEFAULT_SETTINGS.debugMode,
         includeRevisionChatHistory: DEFAULT_SETTINGS.includeRevisionChatHistory,
+        preserveImpersonationPromptCache: DEFAULT_SETTINGS.preserveImpersonationPromptCache,
         profileIds: { ...DEFAULT_SETTINGS.profileIds },
         perspective: DEFAULT_SETTINGS.perspective,
         prompts: { ...DEFAULT_PROMPTS },
@@ -29,6 +30,9 @@ export function normalizeSettings(value) {
         includeRevisionChatHistory: typeof source.includeRevisionChatHistory === 'boolean'
             ? source.includeRevisionChatHistory
             : defaults.includeRevisionChatHistory,
+        preserveImpersonationPromptCache: typeof source.preserveImpersonationPromptCache === 'boolean'
+            ? source.preserveImpersonationPromptCache
+            : defaults.preserveImpersonationPromptCache,
         profileIds: Object.fromEntries(Object.entries(defaults.profileIds).map(([key, fallback]) => [
             key,
             typeof sourceProfileIds[key] === 'string' && sourceProfileIds[key] ? sourceProfileIds[key] : fallback,

@@ -43,6 +43,11 @@
           <option value="second">Second person</option>
           <option value="third">Third person</option>
         </select>
+        <label for="gt-impersonate-preserve-cache">
+          <input id="gt-impersonate-preserve-cache" type="checkbox">
+          Preserve prompt cache (Chat Completion)
+        </label>
+        <p class="gt-help">Rebuilds the prior turn’s prompt and appends the latest assistant reply and impersonation instruction at the end. Works across reloads, but skips Impersonate-only triggers and World Info scans on the latest reply.</p>
       </section>
 
       <section class="gt-settings-section" aria-labelledby="gt-revision-heading">

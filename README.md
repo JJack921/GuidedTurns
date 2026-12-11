@@ -44,7 +44,7 @@ Open **Extensions → Guided Turns**.
 ![Guided Turns connection profile settings for Guided Impersonation, Guided Swipe, and Guided Revision](docs/screenshots/guided-turns-connection-profiles.png)
 
 1. Choose a profile for Guided Impersonation, Guided Swipe, and Guided Revision. Leave an action on **Use current Connection Manager profile** if it should follow the active profile.
-2. Choose first-, second-, or third-person narration for Guided Impersonation.
+2. Choose first-, second-, or third-person narration for Guided Impersonation, and optionally enable **Preserve prompt cache (Chat Completion)** if you use local or prefix-cached models.
 3. Choose whether Guided Revision should include chat history with its request. This is enabled by default.
 4. Optionally open **Advanced prompts** to customize any action prompt. Each prompt has its own reset button, and **Reset All** restores every default.
 
@@ -65,6 +65,8 @@ Select **Guided Impersonation**. The generated user turn replaces the outline in
 You may also leave the composer empty. In that case, Guided Turns asks the model for one natural next user turn based on the current scene and persona. Use **Restore Outline** to recover the previous composer text after a successful impersonation. The restore option is cleared when you send a message or switch chats.
 
 In a group chat, Guided Impersonation still generates the user persona. Guided Turns uses the most recent valid assistant speaker only as internal prompt context; if none is available, it falls back to the first enabled valid member and then the first valid member.
+
+When **Preserve prompt cache (Chat Completion)** is enabled and the latest chat message is an assistant reply, Guided Impersonation statelessly rebuilds the prior turn’s prompt (keeping earlier prompt order and depth-0 injections intact across reloads) and appends the latest assistant reply followed by the impersonation instruction at the end. It falls back to standard impersonation capture in Text Completion mode or when there is no trailing assistant reply.
 
 ### Guided Swipe
 
