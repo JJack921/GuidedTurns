@@ -249,6 +249,11 @@ describe('action bar', () => {
         document.getElementById('gt-revision').click();
         expect(onRevision).toHaveBeenCalledOnce();
 
+        second.updateState({ activeKind: 'swipe', nativeBusy: true });
+        expect(document.getElementById('gt-impersonate').disabled).toBe(true);
+        expect(document.getElementById('gt-swipe').disabled).toBe(false);
+        expect(document.getElementById('gt-revision').disabled).toBe(true);
+
         second.updateState({ canRestoreImpersonation: true, nativeBusy: true });
         expect(restoreButton.disabled).toBe(true);
         expect(first).not.toBeNull();

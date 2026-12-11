@@ -105,7 +105,10 @@ export async function initializeExtension({
     const observer = new MutationObserver(records => {
         if (!document.getElementById('gt-action-bar') && document.getElementById('send_form')) ensureActionUi();
         if (changedNativeGenerationLock(records, document)) {
-            actions.setNativeBusy(isNativeGenerationBusy(document));
+            const nativeBusy = isNativeGenerationBusy(document);
+            if (!nativeBusy || !actions.active) {
+                actions.setNativeBusy(nativeBusy);
+            }
         }
     });
     observer.observe(document.body, {

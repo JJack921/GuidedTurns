@@ -2,6 +2,12 @@
 
 All notable changes to Guided Turns are documented here.
 
+## [0.6.7] - 2026-12-11
+
+### Fixed
+
+- Keep the active guided action's Cancel button enabled when `deactivateSendButtons()` sets SillyBunny's native generation lock attributes (`data-generating` / `sb-generating-controls`).
+
 ## [0.6.6] - 2026-12-11
 
 ### Added

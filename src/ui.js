@@ -204,11 +204,11 @@ export function mountActionBar({ document, onImpersonate, onRestoreImpersonation
         const impersonating = activeKind === 'impersonate';
         const swiping = activeKind === 'swipe';
         const revising = activeKind === 'revision';
-        impersonateButton.disabled = nativeBusy || swiping || revising;
+        impersonateButton.disabled = (nativeBusy && !impersonating) || swiping || revising;
         restoreButton.disabled = nativeBusy || Boolean(activeKind);
         restoreButton.hidden = !canRestoreImpersonation;
-        swipeButton.disabled = nativeBusy || impersonating || revising;
-        revisionButton.disabled = nativeBusy || impersonating || swiping;
+        swipeButton.disabled = (nativeBusy && !swiping) || impersonating || revising;
+        revisionButton.disabled = (nativeBusy && !revising) || impersonating || swiping;
         impersonateButton.setAttribute('aria-busy', String(impersonating));
         swipeButton.setAttribute('aria-busy', String(swiping));
         revisionButton.setAttribute('aria-busy', String(revising));
